@@ -3462,7 +3462,11 @@ class ModelScheduler(Scheduler):
                     self.interrupt("learning off")
             if self.process.returncode is not None:
                 async with self.lock:
-                    await self.finish()
+                    # While this tick waited for the lock, wake() or cancel()
+                    # may have finished the child and cleared it (the base
+                    # tick checks the same).
+                    if self.process:
+                        await self.finish()
             else:
                 await super().tick()
             return
