@@ -376,6 +376,44 @@ def test_a_long_tool_dump_never_hides_the_users_correction(config):
     assert hindsight[0]["content"].startswith("line")  # input untouched
 
 
+def test_a_long_tool_call_in_the_hindsight_never_hides_the_users_correction(config):
+    """What the teacher is shown is capped as a whole. The answer hint and a
+    tool call's arguments are not message text, so they are not clipped per
+    message: a long one filled the cap and the reply after it was cut off."""
+    from dataclasses import replace
+
+    from songe.sleep.prompts import paired_prompts
+
+    config = replace(config, hindsight_tokens=120, max_sequence=100_000)
+    written = {"role": "assistant", "content": "", "tool_calls": [{
+        "id": "w", "type": "function",
+        "function": {"name": "write_file", "arguments": {"path": "a.py", "content": "x = 1\n" * 600}}}]}
+    step = {
+        "context": [{"role": "user", "content": "Fix the failing test"}],
+        "tools": [],
+        "answer_hint": written,
+        "hindsight": [
+            {"role": "tool", "tool_call_id": "t", "content": "1 failed"},
+            written,
+            {"role": "tool", "tool_call_id": "w", "content": "Wrote a.py"},
+            {"role": "user", "content": "No, use the other file instead."},
+        ],
+    }
+    tokenizer = Tokenizer()
+    student, teacher = paired_prompts(tokenizer, step, config)
+    shown = json.loads(bytes(teacher))["messages"][-1]["content"]
+    assert "No, use the other file instead." in shown
+    assert shown.endswith("Respond now with your own action.")
+    assert '"answer_hint"' in shown  # the start is kept too
+    observed = shown.split("<observations>\n")[1].split("\n</observations>")[0]
+    assert len(observed.encode()) <= 2 * config.hindsight_tokens + len(" … ".encode())
+    assert b"other file" not in bytes(student)
+    # Short hindsight is shown whole, as before.
+    short = step | {"answer_hint": None, "hindsight": step["hindsight"][-1:]}
+    shown = json.loads(bytes(paired_prompts(tokenizer, short, config)[1]))["messages"][-1]["content"]
+    assert " … " not in shown and "No, use the other file instead." in shown
+
+
 def test_tool_evidence_survives_a_reply_that_moves_on():
     """The user's next message moving on does not erase what the tools said."""
     moved_on = {"role": "user", "content": "Now add a README"}
