@@ -547,3 +547,31 @@ def test_a_scene_uses_the_agents_own_names_for_shell_and_read(shell, read):
     assert problems == []
     called = [c["function"]["name"] for m in messages for c in m.get("tool_calls") or []]
     assert called == [shell, read, shell]
+
+
+def test_a_scene_s_dotfiles_keep_their_names():
+    """A scene's files are held in memory under their path in the project. A
+    name that starts with a dot keeps it: .env is not env."""
+    from songe.practice.frame import Workspace
+
+    space = Workspace("/work/app", [
+        {"path": ".env", "content": "KEY=1\n"},
+        {"path": "env", "content": "not the dotfile\n"},
+        {"path": "./.github/workflows/ci.yml", "content": "on: push\n"},
+        {"path": "/work/app/src/main.py", "content": "print(1)\n"},
+        {"path": "/work/app2/other.py", "content": "beside the project\n"},
+    ])
+    assert sorted(space.files) == [
+        ".env", ".github/workflows/ci.yml", "env", "src/main.py", "work/app2/other.py"]
+    # The dotfile and the plain file are two files, each read by its own name.
+    assert space.files[space.rel(".env")] == "KEY=1\n"
+    assert space.files[space.rel("./.env")] == "KEY=1\n"
+    assert space.files[space.rel("/work/app/.env")] == "KEY=1\n"
+    assert space.files[space.rel("env")] == "not the dotfile\n"
+    assert space.rel("/work/app") == "" and space.rel("./") == "" and space.rel("") == ""
+    # Patterns: "./" is taken off, the dot of a name is not.
+    assert space.glob({"pattern": ".github/**"})[0] == "/work/app/.github/workflows/ci.yml"
+    assert space.glob({"pattern": "./src/*.py"})[0] == "/work/app/src/main.py"
+    assert space.find_lines(".env") == "./.env"
+    assert space.find_lines("./.github/*/*.yml") == "./.github/workflows/ci.yml"
+

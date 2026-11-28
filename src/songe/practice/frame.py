@@ -58,6 +58,15 @@ def error(message):
     return json.dumps({"error": {"type": "tool.execution", "message": message}, "content": []})
 
 
+def local(path):
+    """A path without the "./" and "/" it may start with. Only those: a
+    leading dot is part of the name (.env, .github/workflows/ci.yml), and
+    lstrip("./") took it off as well."""
+    while path.startswith(("./", "/")):
+        path = path[2:] if path.startswith("./") else path[1:]
+    return path
+
+
 class Workspace:
     """The dream's files, changed by its edit and write steps."""
 
@@ -67,9 +76,10 @@ class Workspace:
 
     def rel(self, path):
         path = str(path or "").strip()
-        if path.startswith(self.workdir):
+        # Inside the working directory, not beside it (/work/app2 with /work/app).
+        if path == self.workdir or path.startswith(self.workdir.rstrip("/") + "/"):
             path = path[len(self.workdir):]
-        return str(PurePosixPath("/" + path.lstrip("./"))).lstrip("/")
+        return str(PurePosixPath("/" + local(path))).lstrip("/")
 
     def abs(self, rel):
         return f"{self.workdir}/{rel}"
@@ -118,7 +128,7 @@ class Workspace:
         return (f"Found {n} matches\n" + "\n".join(out)) if n else "No files found", True
 
     def glob(self, args):
-        pattern = (args.get("pattern") or "*").lstrip("./")
+        pattern = local(args.get("pattern") or "*")
         hits = [self.abs(r) for r in sorted(self.files)
                 if fnmatch.fnmatch(r, pattern) or fnmatch.fnmatch(r, pattern.replace("**/", ""))]
         return "\n".join(hits) if hits else "No files found", True
@@ -139,7 +149,7 @@ class Workspace:
 
     def find_lines(self, pattern):
         """`find` output (./path per line) for a glob pattern, from the files."""
-        pattern = (pattern or "*").lstrip("./")
+        pattern = local(pattern or "*")
         return "\n".join(f"./{r}" for r in sorted(self.files)
                          if fnmatch.fnmatch(r, pattern) or fnmatch.fnmatch(r, pattern.replace("**/", ""))
                          or ("/" not in pattern and fnmatch.fnmatch(PurePosixPath(r).name, pattern)))
