@@ -372,7 +372,9 @@ class StreamTranslator:
         while "\n\n" in self.buffer:
             raw, self.buffer = self.buffer.split("\n\n", 1)
             data = "\n".join(
-                line[5:].lstrip(" ") for line in raw.splitlines() if line.startswith("data:")
+                # Not splitlines: it also splits at U+2028, U+2029 and U+0085,
+                # which a server sends as they are inside a JSON string.
+                line[5:].lstrip(" ") for line in raw.split("\n") if line.startswith("data:")
             )
             if not data:
                 continue

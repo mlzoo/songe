@@ -161,10 +161,14 @@ def decode_response(body, streaming):
     # SSE event framing is independent of transport chunks and CRLF variants.
     choices = {}
     finished = False
-    for event in body.decode().replace("\r\n", "\n").split("\n\n"):
+    # A line ends at CRLF, LF or CR and nowhere else. str.splitlines also
+    # splits at U+2028, U+2029 and U+0085, which a server that does not
+    # escape its JSON sends inside a string: the data line was cut there and
+    # a complete answer was recorded as incomplete.
+    for event in body.decode().replace("\r\n", "\n").replace("\r", "\n").split("\n\n"):
         data = "\n".join(
             line[5:].lstrip(" ")
-            for line in event.splitlines()
+            for line in event.split("\n")
             if line.startswith("data:")
         )
         if not data:

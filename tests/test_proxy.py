@@ -317,6 +317,24 @@ def test_a_streamed_answer_keeps_its_reasoning_under_either_name():
     assert stream("reasoning_content")["reasoning_content"] == "two and two"
 
 
+@pytest.mark.parametrize("separator", ["\u2028", "\u2029", "\x85"])
+@pytest.mark.parametrize("ending", ["\n", "\r\n", "\r"])
+def test_a_streamed_answer_keeps_text_python_would_split_lines_at(separator, ending):
+    """Servers that do not escape their JSON (llama.cpp, LM Studio, vLLM) send
+    U+2028 and its kind as they are inside a string. They are not line ends
+    in a stream: only CRLF, LF and CR are."""
+    text = f"first{separator}second"
+    events = [
+        {"choices": [{"index": 0, "delta": {"role": "assistant", "content": text}}]},
+        {"choices": [{"index": 0, "delta": {"content": "!"}, "finish_reason": "stop"}]},
+    ]
+    body = "".join(f"data: {json.dumps(e, ensure_ascii=False)}{ending}{ending}" for e in events)
+    body += f"data: [DONE]{ending}{ending}"
+    assert separator in body
+    message = decode_response(body.encode(), True)["choices"][0]["message"]
+    assert message == {"role": "assistant", "content": text + "!"}
+
+
 async def test_ui_contract_origin_and_assets(config, store):
     app = create_app(config, store)
     async with (

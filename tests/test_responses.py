@@ -94,7 +94,7 @@ def delta(finish=None, **fields):
 def events(body):
     found = []
     for block in body.decode().split("\n\n"):
-        lines = dict(line.split(": ", 1) for line in block.splitlines() if ": " in line)
+        lines = dict(line.split(": ", 1) for line in block.split("\n") if ": " in line)
         if "data" in lines:
             found.append(json.loads(lines["data"]))
     return found
@@ -327,6 +327,26 @@ def test_calls_without_an_id_get_one_of_their_own():
     )))
     done = events(translator.end())[-1]["response"]["output"][0]
     assert added[0]["item"]["call_id"] == done["call_id"] != "call_0"
+
+
+@pytest.mark.parametrize("separator", ["\u2028", "\u2029", "\x85"])
+def test_a_streamed_reply_keeps_text_python_would_split_lines_at(separator):
+    """A server that does not escape its JSON sends these inside a string.
+    The chunk that held one failed to parse and was passed over: the agent
+    never got that piece of the answer."""
+    text = f"first{separator}second"
+    wire = b"".join(
+        b"data: " + json.dumps(c, ensure_ascii=False).encode() + b"\n\n"
+        for c in (delta(role="assistant", content="A "), delta(content=text), delta("stop"))
+    ) + b"data: [DONE]\n\n"
+    assert separator.encode() in wire
+    translator = StreamTranslator("songe/test", {})
+    translator.start()
+    deltas = [e["delta"] for e in events(translator.feed(wire)) if e["type"] == "response.output_text.delta"]
+    assert deltas == ["A ", text]
+    last = events(translator.end())[-1]
+    assert last["type"] == "response.completed"
+    assert last["response"]["output"][0]["content"][0]["text"] == "A " + text
 
 
 def test_a_reply_cut_at_the_token_limit_ends_incomplete():
