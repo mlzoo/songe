@@ -2834,3 +2834,43 @@ def test_a_step_s_line_shows_a_command_as_it_was_typed():
     # Arguments that are not JSON are shown as they are.
     assert call_line({"name": "shell", "arguments": "ls C:\\temp"}) == "shell ls C:\\temp"
 
+
+def test_a_user_who_says_the_same_thing_twice_said_it_twice():
+    """"Try again." as the reply to two different answers is two messages.
+    The timeline kept a message's first appearance only (so that a request
+    sent again, or a turn carried over a compaction, is not read twice), and
+    the second one vanished: no event for it, and the answers after it were
+    put under the turn before."""
+    from songe.reading import timeline
+
+    ask = {"role": "user", "content": "Make the test pass"}
+    again = {"role": "user", "content": "Try again."}
+    answers = [{"role": "assistant", "content": f"Attempt {n}."} for n in (1, 2, 3)]
+    history, rows = [ask], []
+    for n, answer in enumerate(answers, 1):
+        rows.append((n, {"messages": list(history)}, reply(answer), 200))
+        history += [answer, again]
+    # The last request is sent a second time (a retry): not said a third time.
+    rows.append((4, rows[-1][1], reply(answers[-1]), 200))
+    items = timeline.build(rows)
+    users = [it["content"] for it in items if it["kind"] == "user"]
+    assert users == ["Make the test pass", "Try again.", "Try again."]
+    # Each one sits before the answer it led to.
+    order = [(it["kind"], it.get("content") or it.get("text")) for it in items if it["kind"] in ("user", "action")]
+    assert order[:5] == [
+        ("user", "Make the test pass"), ("action", "Attempt 1."),
+        ("user", "Try again."), ("action", "Attempt 2."),
+        ("user", "Try again."),
+    ]
+    # Twice in a row with no answer between: two messages, and still two when resent.
+    twice = [(1, {"messages": [ask, answers[0], again, again]}, reply(answers[1]), 200)]
+    assert [it["content"] for it in timeline.build(twice * 2) if it["kind"] == "user"] == ["Try again."] * 2
+    # A turn carried over a compaction is still read once.
+    kept = [(1, {"messages": [ask]}, reply(answers[0]), 200),
+            (2, {"messages": [{"role": "user", "content": "The conversation so far was summarized: ..."}, ask,
+                              answers[0], again]}, reply(answers[1]), 200),
+            (3, {"messages": [{"role": "user", "content": "The conversation so far was summarized: ..."}, again]},
+             reply(answers[2]), 200)]
+    said = [it["content"] for it in timeline.build(kept) if it["kind"] == "user"]
+    assert said.count("Make the test pass") == 1 and said.count("Try again.") == 1
+
