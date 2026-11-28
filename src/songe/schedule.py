@@ -5,6 +5,7 @@ import contextvars
 import json
 import logging
 import re
+import subprocess
 import sys
 import threading
 import time
@@ -94,7 +95,10 @@ def probe(platform=None):
             memory.pressure,
             power,
         )
-    except (OSError, ValueError, TypeError):
+    except (OSError, ValueError, TypeError, subprocess.SubprocessError):
+        # A probe that shells out (vm_stat, sysctl, nvidia-smi) and times
+        # out or exits non-zero raises a SubprocessError, which is not an
+        # OSError: it left this function, and the tick with it.
         return Probes()
 
 
@@ -1025,11 +1029,14 @@ class Scheduler:
                     self.interrupt("battery low")
                 if self.store.get("paused", False):
                     self.interrupt("paused")
-                elif p.thermal is not None and p.thermal >= 2:
-                    self.interrupt("thermal pressure")
                 elif not p.available:
                     # Probes failing is a fault, not a wait (songe doctor).
+                    # Before the heat: a failed probe's Probes() carries the
+                    # hottest reading as its default, and the stop was
+                    # recorded as thermal pressure.
                     self.interrupt("hardware probe failed")
+                elif p.thermal is not None and p.thermal >= 2:
+                    self.interrupt("thermal pressure")
                 elif self.cancelled_at is None and (
                     low := await asyncio.to_thread(swap_space, self.platform, running=True)
                 ):

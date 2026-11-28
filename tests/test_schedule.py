@@ -1,4 +1,5 @@
 from dataclasses import replace
+from types import SimpleNamespace
 
 import pytest
 
@@ -71,6 +72,48 @@ def test_traffic_signals_child_without_wait(config, store, monkeypatch):
     assert len(s.process.signals) == 1
     s.traffic()
     assert len(s.process.signals) == 1
+
+
+@pytest.mark.parametrize("failure", ["timeout", "exit", "missing"])
+def test_a_probe_command_that_fails_is_a_failed_probe(failure):
+    """macOS reads memory through vm_stat and sysctl with a 3 s limit. Slow
+    or failing, they raise a SubprocessError, which is not an OSError."""
+    import subprocess
+
+    from songe.platform import Memory
+    from songe.schedule import probe
+
+    error = {
+        "timeout": subprocess.TimeoutExpired(["vm_stat"], 3),
+        "exit": subprocess.CalledProcessError(1, ["sysctl"]),
+        "missing": FileNotFoundError("vm_stat"),
+    }[failure]
+
+    def memory():
+        raise error
+
+    platform = SimpleNamespace(
+        memory=memory, idle_seconds=lambda: 0, thermal=lambda: 0, power=lambda: None
+    )
+    assert probe(platform) == Probes() and not probe(platform).available
+    platform.memory = lambda: Memory(16 * 10**9, 8 * 10**9)
+    assert probe(platform).available
+
+
+async def test_a_failed_probe_stops_training_as_a_probe_failure_not_as_heat(config, store, monkeypatch):
+    from songe import schedule
+
+    monkeypatch.setattr(schedule, "interrupt_group", lambda child: None)
+    monkeypatch.setattr(schedule, "probe", lambda platform: Probes())
+    scheduler = Scheduler(config, store, None)
+    scheduler.process = SimpleNamespace(pid=1, returncode=None)
+    await scheduler.tick()
+    assert scheduler.interrupted_by == "hardware probe failed"
+    # A probe that works and reads hot is still heat.
+    scheduler.cancelled_at = scheduler.interrupted_by = None
+    monkeypatch.setattr(schedule, "probe", lambda platform: Probes(True, 1800, 2, 24, 16, True))
+    await scheduler.tick()
+    assert scheduler.interrupted_by == "thermal pressure"
 
 
 def test_calibration_uses_generation_memory_and_training():
