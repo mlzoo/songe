@@ -83,7 +83,11 @@ class TrainingPlatform:
             else os.environ.get("ROCR_VISIBLE_DEVICES")
         )
         candidates = [a for a in devices if a.kind == kind]
-        if visible and requested != "cpu":
+        # CUDA_VISIBLE_DEVICES=-1 (or empty) hides every card. It is not a
+        # device to look up: read as one, "-1" matched no identifier and
+        # raised before the lines below that handle it were reached.
+        hidden = kind == "cuda" and visible in {"", "-1"}
+        if visible and requested != "cpu" and not hidden:
             tokens = visible.split(",")
             if index >= len(tokens):
                 raise OSError("Selected accelerator is outside the visible device list")
@@ -98,7 +102,7 @@ class TrainingPlatform:
                 if len(matches) != 1:
                     raise OSError("Visible accelerator memory telemetry is unavailable")
                 index = matches[0]
-        if kind == "cuda" and visible in {"", "-1"}:
+        if hidden:
             candidates = []
             if requested == "auto":
                 kind = "cpu"

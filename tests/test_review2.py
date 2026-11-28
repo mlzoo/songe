@@ -84,6 +84,27 @@ def test_only_the_selected_accelerator_is_required(config, monkeypatch):
         snapshot(selected)
 
 
+@pytest.mark.parametrize("hidden", ["-1", ""])
+def test_cards_hidden_from_cuda_leave_the_cpu(config, monkeypatch, hidden):
+    """CUDA_VISIBLE_DEVICES=-1 is the usual way to hide a card. With the
+    device left to Songe that means the CPU, as torch itself would choose."""
+    from songe.memory import TrainingPlatform
+
+    devices = [Accel("cuda", "card", 1000, 900, "GPU-A")]
+    platform = SimpleNamespace(
+        name="linux", accelerators=lambda: devices, memory=lambda: Memory(1000, 900)
+    )
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", hidden)
+    chosen = TrainingPlatform(platform, config)  # device: auto
+    assert chosen.selected is None
+    assert [a.kind for a in chosen.accelerators()] == ["cpu"]
+    assert snapshot(chosen).vram == ()
+    # Asked for the card by name while it is hidden: refused, and for that reason.
+    config.torch_options = {"device": "cuda"}
+    with pytest.raises(OSError, match="Selected accelerator memory telemetry"):
+        TrainingPlatform(platform, config)
+
+
 @pytest.mark.parametrize("override", [{}, {"device_name": "llvmpipe"}, {"simulated": 1}])
 def test_linux_mlx_uses_selected_unified_gpu_telemetry(monkeypatch, override):
     from songe import memory
