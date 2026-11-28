@@ -136,7 +136,14 @@ def call_line(c):
             pass
     m = re.search(r'"(command|code|path|pattern|query)"\s*:\s*"((?:[^"\\]|\\.)*)"', args)
     shown = m.group(2) if m else args
-    shown = shown.encode().decode("unicode_escape", "ignore") if "\\" in shown else shown
+    if m and "\\" in shown:
+        # The value as the tool got it: a JSON string's escapes, read as JSON.
+        # (unicode_escape reads the bytes as Latin-1: `echo \"你好\"` became
+        # `echo "ä½ å¥½"` in every prompt that shows the step.)
+        try:
+            shown = json.loads(f'"{shown}"')
+        except ValueError:
+            pass
     return f"{c['name']} {' '.join(shown.split())[:140]}"
 
 

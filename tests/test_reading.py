@@ -2768,3 +2768,26 @@ def test_a_conversation_whose_earlier_turns_were_never_recorded_is_read_but_not_
     with store.connect() as db:
         retired = db.execute("SELECT retired_reason FROM steps").fetchall()
     assert [r[0] for r in retired] == [UNLINKED, UNLINKED]
+
+
+def test_a_step_s_line_shows_a_command_as_it_was_typed():
+    """The one-line view of a tool call (shown to the reader in every question
+    about a step) reads the argument as JSON, whatever characters it holds."""
+    from songe.reading.views import call_line
+
+    def line(command, **dumps):
+        return call_line({"name": "shell", "arguments": json.dumps({"command": command}, **dumps)})
+
+    # Quotes (a backslash in the JSON) beside text that is not ASCII, written
+    # as it is or as \u escapes.
+    for dumps in ({"ensure_ascii": False}, {"ensure_ascii": True}):
+        assert line('echo "你好" > a.txt', **dumps) == 'shell echo "你好" > a.txt'
+        assert line('grep -n "naïve café" notes.md', **dumps) == 'shell grep -n "naïve café" notes.md'
+    # Escapes still read as before: a newline is white space, a backslash stays one.
+    assert line("cd src\nls -la") == "shell cd src ls -la"
+    assert line("printf '%s\\n' done") == "shell printf '%s\\n' done"
+    # No backslash: untouched.
+    assert line("ls 文档") == "shell ls 文档"
+    # Arguments that are not JSON are shown as they are.
+    assert call_line({"name": "shell", "arguments": "ls C:\\temp"}) == "shell ls C:\\temp"
+
