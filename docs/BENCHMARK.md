@@ -38,8 +38,10 @@ uv run python -m scripts.benchmark_dream --model /path/to/model --output /tmp/be
 ```
 
 `--model` is a local model folder the training backend can load. `--output`
-is emptied and then holds the run and `report.json`. Nothing is installed,
-served or written anywhere else.
+holds the run and `report.json`. It may be a new or empty folder, or the
+folder of an earlier run, which is replaced. A folder with anything else in
+it is refused and left as it is. Nothing is installed, served or written
+anywhere else.
 
 One Dream of a 0.5B model takes about five minutes on a 16-core CPU, and one
 of a 7B model a few minutes on one GPU (24 GB is enough).

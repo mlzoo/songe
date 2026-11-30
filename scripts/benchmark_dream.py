@@ -68,6 +68,31 @@ def load_suite(path=SUITE):
     return suite
 
 
+def earlier_run(folder):
+    """Whether this folder holds a run of this benchmark: its report.json."""
+    try:
+        report = json.loads((folder / "report.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(report, dict) and "suite" in report and "dreams" in report
+
+
+def fresh(output):
+    """The folder a run writes to: new, empty, or an earlier run's, which is
+    replaced. Anything else is left as it is and the run stops: --output .
+    or --output ~/models would otherwise delete what is there."""
+    root = Path(output)
+    if root.exists():
+        if not root.is_dir() or (any(root.iterdir()) and not earlier_run(root)):
+            raise SystemExit(
+                f"--output {root}: not empty and not an earlier run of this benchmark "
+                "(no report.json of its own). Nothing was deleted; give another folder."
+            )
+        shutil.rmtree(root)
+    root.mkdir(parents=True)
+    return root
+
+
 def configured(model, settings=(), device="auto"):
     """The product's Config for this model, with `key=value` settings on top,
     each read as the type the field has."""
@@ -286,10 +311,8 @@ def table(report):
 
 def run(args, log=print):
     suite = load_suite(args.suite)
-    root = Path(args.output)
-    if root.exists():
-        shutil.rmtree(root)
     config, changed = configured(args.model, args.set, args.device)
+    root = fresh(args.output)
     store = Store(root / "data")
     seed_practice(store, suite)
     pool = practice_pool.practice_steps(store)
@@ -320,6 +343,9 @@ def run(args, log=print):
         "adopt": bool(args.adopt),
         "dreams": [],
     }
+    # Written before the first Dream, so a run that is stopped is still a run
+    # of this benchmark and its folder can be used again.
+    (root / "report.json").write_text(json.dumps(report, indent=1, ensure_ascii=False), encoding="utf-8")
     for number in range(1, args.dreams + 1):
         if number > 1 and args.adopt:
             # As when every Dream is adopted: the next one's teacher is the
@@ -348,7 +374,8 @@ def run(args, log=print):
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("--model", type=Path, required=True, help="a local model folder the backend can train")
-    p.add_argument("--output", type=Path, required=True, help="emptied, then holds the run and report.json")
+    p.add_argument("--output", type=Path, required=True,
+                   help="a new or empty folder, or an earlier run's (replaced); holds the run and report.json")
     p.add_argument("--suite", type=Path, default=SUITE)
     p.add_argument("--set", action="append", default=[], metavar="SETTING=VALUE",
                    help="a Config setting to use in place of the product's (vocab_clip=0, learning_rate=1e-4)")

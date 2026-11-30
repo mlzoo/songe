@@ -129,6 +129,40 @@ def test_settings_are_read_as_the_type_the_product_gives_them(tmp_path):
             bench.configured(tmp_path, [bad])
 
 
+def test_only_an_empty_folder_or_an_earlier_run_is_cleared(tmp_path):
+    """--output is cleared before a run. A slip (--output . from the
+    repository, --output ~/models) must not delete what is there."""
+    # A folder with something else in it: refused, and left as it is.
+    mine = tmp_path / "models"
+    (mine / "weights").mkdir(parents=True)
+    (mine / "weights/model.safetensors").write_text("precious")
+    with pytest.raises(SystemExit, match="Nothing was deleted"):
+        bench.fresh(mine)
+    assert (mine / "weights/model.safetensors").read_text() == "precious"
+    # Another tool's report.json does not make it a run of this benchmark,
+    # nor does one that cannot be read; a file is not a folder to clear.
+    for other in ('{"passed": 3}', "not json", "[1, 2]"):
+        (mine / "report.json").write_text(other)
+        with pytest.raises(SystemExit, match="Nothing was deleted"):
+            bench.fresh(mine)
+        assert (mine / "weights/model.safetensors").exists()
+    with pytest.raises(SystemExit, match="Nothing was deleted"):
+        bench.fresh(mine / "weights/model.safetensors")
+    assert (mine / "weights/model.safetensors").read_text() == "precious"
+    # A new folder (with missing parents) and an empty one are used.
+    assert bench.fresh(tmp_path / "a/b/new").is_dir()
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    assert bench.fresh(empty) == empty and list(empty.iterdir()) == []
+    # An earlier run's folder is replaced, whether it finished or was stopped.
+    for dreams in ([{"dream": 1}], []):
+        earlier = tmp_path / "earlier"
+        (earlier / "dream-1").mkdir(parents=True, exist_ok=True)
+        (earlier / "dream-1/adapter.bin").write_text("old")
+        (earlier / "report.json").write_text(json.dumps({"suite": {}, "dreams": dreams}))
+        assert bench.fresh(earlier) == earlier and list(earlier.iterdir()) == []
+
+
 def test_the_benchmark_runs_from_practice_to_report(tmp_path):
     pytest.importorskip("torch")
     from tests.crossplatform_helpers import tiny_model
@@ -152,3 +186,7 @@ def test_the_benchmark_runs_from_practice_to_report(tmp_path):
     assert sum(sum(group.values()) for group in judged["answers"].values()) == 64
     text = bench.table(report)
     assert "all trained" in text and "Still a tool call" in text and "judge: yes to" in text
+    # The folder now holds a run: a second run replaces it, and nothing else would be.
+    assert bench.earlier_run(tmp_path / "out")
+    (tmp_path / "out/dream-1/marker").write_text("from the first run")
+    assert bench.fresh(tmp_path / "out") == tmp_path / "out" and not (tmp_path / "out/dream-1").exists()
