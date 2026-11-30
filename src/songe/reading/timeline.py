@@ -90,7 +90,7 @@ def response_message(response):
 
 def build(rows):
     """rows: (exchange id, request, response, status) of one session, in order."""
-    items, calls, emitted, said = [], {}, set(), {}
+    items, calls, emitted, held = [], {}, set(), {}
     for ex, request, response, status in rows:
         if not isinstance(request, dict):
             continue
@@ -102,20 +102,27 @@ def build(rows):
             (i for i, m in enumerate(messages) if m.get("role") == "assistant"),
             default=-1,
         )
-        for m in messages[last_assistant + 1 :]:
+        # How many times this request holds each user message, and how many
+        # of those come at or before each place in it.
+        copies, upto = {}, {}
+        for i, m in enumerate(messages):
+            if m.get("role") == "user":
+                body = text(m.get("content"))
+                copies[body] = upto[i] = copies.get(body, 0) + 1
+        for i, m in enumerate(messages[last_assistant + 1 :], last_assistant + 1):
             body = text(m.get("content"))
             # A message can arrive in a compaction request and then again
             # later; keep its first appearance only.
             key = (m.get("role"), m.get("tool_call_id"), body)
             again = key in emitted
             if again and m.get("role") == "user":
-                # Said again, not sent again: this request holds the message
-                # more times than it has been read ("Try again." as the reply
-                # to two different answers). A request sent a second time, or
-                # one after a compaction, holds it as often as before.
-                again = said.get(body, 0) >= sum(
-                    1 for x in messages if x.get("role") == "user" and text(x.get("content")) == body
-                )
+                # Said again, not sent again: this copy comes after more
+                # copies than any earlier request held ("Try again." as the
+                # reply to two different answers). A request sent a second
+                # time, or one after a compaction, holds no more than before.
+                # Held, not read: a request can carry copies in a history
+                # that was never recorded, and those were never read.
+                again = upto[i] <= held.get(body, 0)
             if again or body.startswith(COMPACT) or (
                 # The agent's own summarise prompt (pi puts it after a
                 # transcript), or the summary it inserts after compaction.
@@ -125,8 +132,6 @@ def build(rows):
             ):
                 continue
             emitted.add(key)
-            if m.get("role") == "user":
-                said[body] = said.get(body, 0) + 1
             if m.get("role") == "tool":
                 call = calls.get(m.get("tool_call_id"), {})
                 items.append(
@@ -144,6 +149,8 @@ def build(rows):
                 items.append({"kind": "harness", "content": body})
             elif m.get("role") == "user":
                 items.append({"kind": "user", "content": body})
+        for body, count in copies.items():
+            held[body] = max(held.get(body, 0), count)
         if kind == "compaction":
             continue  # its response is a summary, not an agent action
         message = response_message(response)

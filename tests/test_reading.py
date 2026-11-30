@@ -2865,6 +2865,16 @@ def test_a_user_who_says_the_same_thing_twice_said_it_twice():
     # Twice in a row with no answer between: two messages, and still two when resent.
     twice = [(1, {"messages": [ask, answers[0], again, again]}, reply(answers[1]), 200)]
     assert [it["content"] for it in timeline.build(twice * 2) if it["kind"] == "user"] == ["Try again."] * 2
+    # A request whose history was never recorded (Songe started in the
+    # middle of the conversation) holds a copy that was never read. Sent
+    # again, it is still one message.
+    go, yes = {"role": "user", "content": "go"}, {"role": "user", "content": "yes"}
+    late = (1, {"messages": [go, answers[0], yes, answers[1], yes]}, reply(answers[2]), 200)
+    assert [it["content"] for it in timeline.build([late]) if it["kind"] == "user"] == ["yes"]
+    assert [it["content"] for it in timeline.build([late, late]) if it["kind"] == "user"] == ["yes"]
+    # And said once more after that, it is read once more.
+    more = (2, {"messages": [go, answers[0], yes, answers[1], yes, answers[2], yes]}, reply(answers[0]), 200)
+    assert [it["content"] for it in timeline.build([late, late, more, more]) if it["kind"] == "user"] == ["yes", "yes"]
     # A turn carried over a compaction is still read once.
     kept = [(1, {"messages": [ask]}, reply(answers[0]), 200),
             (2, {"messages": [{"role": "user", "content": "The conversation so far was summarized: ..."}, ask,
