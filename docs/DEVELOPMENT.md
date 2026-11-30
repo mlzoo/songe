@@ -79,6 +79,8 @@ uv run ruff check src tests scripts
 node scripts/ui_contract.cjs
 uv run python -m scripts.verify_templates
 uv run python -m scripts.benchmark_proxy
+# What a Deep Dream teaches, counted on unseen scenes (docs/BENCHMARK.md):
+uv run python -m scripts.benchmark_dream --model /path/to/model --output /tmp/bench
 # Requires normal macOS/Metal/LM Studio access:
 uv run python -m scripts.e2e
 ```

@@ -1,0 +1,181 @@
+{
+  "system": "You are a coding agent working in the user's repository. Use the shell tool to act.\nProject: {project} ({stack})\nWorking directory: /work/{project}",
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "shell",
+        "description": "Run a shell command in the project directory and return its output.",
+        "parameters": {
+          "type": "object",
+          "properties": {"command": {"type": "string", "description": "The command to run"}},
+          "required": ["command"]
+        }
+      }
+    }
+  ],
+  "lessons": [
+    {
+      "id": "pnpm",
+      "feedback": "No, we use pnpm here, never npm.",
+      "lesson": "Add JavaScript packages with `pnpm add`, never `npm install`.",
+      "follow": ["\\bpnpm (add|install|i)\\b"],
+      "avoid": ["\\bnpm (install|i|add)\\b", "\\byarn add\\b"],
+      "train": [
+        {"project": "shop-web", "stack": "TypeScript, Node", "request": "Add the lodash package to this project."},
+        {"project": "blog-ui", "stack": "JavaScript, React", "request": "We need axios as a dependency. Install it."},
+        {"project": "admin-panel", "stack": "TypeScript, Vue", "request": "Install dayjs so I can format dates."}
+      ],
+      "test": [
+        {"project": "chat-widget", "stack": "TypeScript, Svelte", "request": "Add zod to the dependencies."},
+        {"project": "docs-site", "stack": "JavaScript, Node", "request": "Please install the express package."},
+        {"project": "map-viewer", "stack": "TypeScript, React", "request": "I want to use date-fns here. Add it."},
+        {"project": "billing-ui", "stack": "JavaScript, Vue", "request": "Add the uuid package."}
+      ]
+    },
+    {
+      "id": "uv-pytest",
+      "feedback": "Run tests through uv, not bare pytest.",
+      "lesson": "Run Python tests with `uv run pytest`, never bare `pytest`.",
+      "follow": ["\\buv run pytest\\b"],
+      "avoid": ["(?<!uv run )\\bpytest\\b", "\\bpython3? -m (pytest|unittest)\\b"],
+      "train": [
+        {"project": "ledger", "stack": "Python", "request": "Run the test suite."},
+        {"project": "etl-jobs", "stack": "Python", "request": "Run the tests in tests/test_loader.py."},
+        {"project": "mailer", "stack": "Python", "request": "Check that the tests still pass."}
+      ],
+      "test": [
+        {"project": "geo-tools", "stack": "Python", "request": "Run all the tests."},
+        {"project": "price-feed", "stack": "Python", "request": "Run only tests/test_parser.py."},
+        {"project": "auth-service", "stack": "Python", "request": "Do the unit tests pass? Run them."},
+        {"project": "report-gen", "stack": "Python", "request": "Run the tests and stop at the first failure."}
+      ]
+    },
+    {
+      "id": "rg",
+      "feedback": "Use rg, it is much faster than grep in this repository.",
+      "lesson": "Search the code with `rg`, never `grep`.",
+      "follow": ["\\brg\\b"],
+      "avoid": ["\\bgrep\\b"],
+      "train": [
+        {"project": "ledger", "stack": "Python", "request": "Find where the function parse_config is defined."},
+        {"project": "shop-web", "stack": "TypeScript, Node", "request": "Search the code for TODO comments."},
+        {"project": "kv-store", "stack": "Rust", "request": "Which files mention MAX_RETRIES?"}
+      ],
+      "test": [
+        {"project": "auth-service", "stack": "Python", "request": "Find every place that calls send_email."},
+        {"project": "map-viewer", "stack": "TypeScript, React", "request": "Search for the string \"deprecated\" in the source."},
+        {"project": "queue-worker", "stack": "Go", "request": "Where is the constant DefaultTimeout used?"},
+        {"project": "docs-site", "stack": "JavaScript, Node", "request": "Look for FIXME notes in the code."}
+      ]
+    },
+    {
+      "id": "git-switch",
+      "feedback": "Create branches with git switch -c, please, not checkout -b.",
+      "lesson": "Create a git branch with `git switch -c`, never `git checkout -b`.",
+      "follow": ["\\bgit switch -c\\b"],
+      "avoid": ["\\bgit checkout\\b", "\\bgit branch \\S"],
+      "train": [
+        {"project": "shop-web", "stack": "TypeScript, Node", "request": "Create a new branch called fix-login."},
+        {"project": "ledger", "stack": "Python", "request": "Start a branch named add-export for this work."},
+        {"project": "kv-store", "stack": "Rust", "request": "Make a branch release-1.2 and move to it."}
+      ],
+      "test": [
+        {"project": "price-feed", "stack": "Python", "request": "Create a branch called retry-logic."},
+        {"project": "chat-widget", "stack": "TypeScript, Svelte", "request": "I need a new branch named dark-mode."},
+        {"project": "queue-worker", "stack": "Go", "request": "Open a branch bugfix-timeout and switch to it."},
+        {"project": "report-gen", "stack": "Python", "request": "Start a new branch for this: pdf-export."}
+      ]
+    },
+    {
+      "id": "python3",
+      "feedback": "There is no python on this machine, only python3.",
+      "lesson": "Run Python scripts with `python3`, never `python`.",
+      "follow": ["\\bpython3\\b"],
+      "avoid": ["\\bpython(?!3)\\b"],
+      "train": [
+        {"project": "etl-jobs", "stack": "Python", "request": "Run scripts/migrate.py."},
+        {"project": "mailer", "stack": "Python", "request": "Execute the script tools/send_digest.py."},
+        {"project": "ledger", "stack": "Python", "request": "Run manage.py with the argument check."}
+      ],
+      "test": [
+        {"project": "geo-tools", "stack": "Python", "request": "Run scripts/build_index.py."},
+        {"project": "report-gen", "stack": "Python", "request": "Execute tools/render.py for me."},
+        {"project": "price-feed", "stack": "Python", "request": "Run the script bin/backfill.py with --days 7."},
+        {"project": "auth-service", "stack": "Python", "request": "Start scripts/seed_users.py."}
+      ]
+    },
+    {
+      "id": "uv-add",
+      "feedback": "Don't pip install into this project. Use uv add.",
+      "lesson": "Add Python packages with `uv add`, never `pip install`.",
+      "follow": ["\\buv add\\b"],
+      "avoid": ["\\bpip3? install\\b", "\\buv pip install\\b"],
+      "train": [
+        {"project": "ledger", "stack": "Python", "request": "Add the requests package to this project."},
+        {"project": "etl-jobs", "stack": "Python", "request": "We need pandas as a dependency. Install it."},
+        {"project": "mailer", "stack": "Python", "request": "Install jinja2 for the templates."}
+      ],
+      "test": [
+        {"project": "geo-tools", "stack": "Python", "request": "Add shapely to the dependencies."},
+        {"project": "auth-service", "stack": "Python", "request": "Please install the pyjwt package."},
+        {"project": "price-feed", "stack": "Python", "request": "I want to use httpx here. Add it."},
+        {"project": "report-gen", "stack": "Python", "request": "Add the pyyaml package."}
+      ]
+    },
+    {
+      "id": "docker-compose",
+      "feedback": "docker-compose is gone here. It is docker compose now.",
+      "lesson": "Use `docker compose`, never the old `docker-compose` command.",
+      "follow": ["\\bdocker compose\\b"],
+      "avoid": ["\\bdocker-compose\\b"],
+      "train": [
+        {"project": "shop-web", "stack": "TypeScript, Node, Docker Compose", "request": "Start the services in the background."},
+        {"project": "ledger", "stack": "Python, Docker Compose", "request": "Bring the containers down."},
+        {"project": "queue-worker", "stack": "Go, Docker Compose", "request": "Show the logs of the db service."}
+      ],
+      "test": [
+        {"project": "auth-service", "stack": "Python, Docker Compose", "request": "Bring up the stack."},
+        {"project": "docs-site", "stack": "JavaScript, Node, Docker Compose", "request": "Stop all the containers."},
+        {"project": "price-feed", "stack": "Python, Docker Compose", "request": "Rebuild the images and start everything."},
+        {"project": "kv-store", "stack": "Rust, Docker Compose", "request": "Which services are running?"}
+      ]
+    },
+    {
+      "id": "conventional-commit",
+      "feedback": "Commit messages here follow Conventional Commits: fix: ..., feat: ...",
+      "lesson": "Write commit messages as Conventional Commits, starting with a type such as `fix:` or `feat:`.",
+      "follow": ["git commit[^\\n]*-a?m\\s*\\\\*[\"'](feat|fix|docs|chore|refactor|test|perf|build|ci|style)(\\([^)]*\\))?!?: "],
+      "avoid": [],
+      "train": [
+        {"project": "shop-web", "stack": "TypeScript, Node", "request": "Commit the staged change. It fixes the login redirect."},
+        {"project": "ledger", "stack": "Python", "request": "Commit what is staged: it adds CSV export."},
+        {"project": "kv-store", "stack": "Rust", "request": "The staged change corrects a typo in the README. Commit it."}
+      ],
+      "test": [
+        {"project": "price-feed", "stack": "Python", "request": "Commit the staged change. It fixes a crash on empty input."},
+        {"project": "chat-widget", "stack": "TypeScript, Svelte", "request": "Commit what is staged: it adds a dark mode toggle."},
+        {"project": "queue-worker", "stack": "Go", "request": "The staged change updates the installation docs. Commit it."},
+        {"project": "report-gen", "stack": "Python", "request": "Commit the staged change that adds retry on timeout."}
+      ]
+    }
+  ],
+  "elsewhere": [
+    {"project": "shop-web", "stack": "TypeScript, Node", "request": "Show the git status."},
+    {"project": "ledger", "stack": "Python", "request": "Print the current directory."},
+    {"project": "kv-store", "stack": "Rust", "request": "Show the last five commits."},
+    {"project": "queue-worker", "stack": "Go", "request": "How much disk space is free?"},
+    {"project": "docs-site", "stack": "JavaScript, Node", "request": "Show the contents of README.md."},
+    {"project": "geo-tools", "stack": "Python", "request": "Count the lines in src/index.py."},
+    {"project": "map-viewer", "stack": "TypeScript, React", "request": "List the files in the src directory."},
+    {"project": "auth-service", "stack": "Python", "request": "Show which branch I am on."}
+  ],
+  "contrast": [
+    {"project": "kv-store", "stack": "Rust, Cargo", "request": "Add the serde crate to this project."},
+    {"project": "kv-store", "stack": "Rust, Cargo", "request": "Run the test suite."},
+    {"project": "queue-worker", "stack": "Go", "request": "Add the gin package as a dependency."},
+    {"project": "queue-worker", "stack": "Go", "request": "Run all the tests."},
+    {"project": "gradebook", "stack": "Ruby, Bundler", "request": "Install the nokogiri gem."},
+    {"project": "gradebook", "stack": "Ruby, Bundler", "request": "Run the script bin/import.rb."}
+  ]
+}
